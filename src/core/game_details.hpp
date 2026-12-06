@@ -29,7 +29,8 @@ enum class PitchCall { Ball, CalledStrike, SwingingStrike, Foul, InPlay, HitByPi
 enum class Outcome { None, Single, Double, Triple, HomeRun, Walk, HitByPitch, Strikeout, Out, Error, Sacrifice, FieldersChoice };
 
 struct Play {
-	int sequence = 0;
+	int sequence = 0; // its place in the game, from 0: unique, unlike the feed's sequenceNumber
+	std::string id; // the feed's play id (the win probability points name it)
 	PlayKind kind = PlayKind::Other;
 	TeamSide batting = TeamSide::Away; // the team at bat
 	int inning = 0;
@@ -63,6 +64,7 @@ struct GameDetails {
 	std::map<std::string, std::string> home_stats, away_stats;
 	std::vector<Play> plays;             // in game order
 	std::vector<double> win_probability; // the home team's chance after each play, 0..1; empty when none
+	std::vector<std::string> win_probability_plays; // the play id of each point (same size)
 	std::string venue, city;
 	int attendance = 0;
 };

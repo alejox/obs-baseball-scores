@@ -10,6 +10,7 @@ Native OBS Studio plugin that shows **a live baseball game**: the score with tea
 - **Live now**: "🔴 Live now (all leagues)" lists only the games being played right now. Games between innings or in a rain delay stay listed.
 - **9 sources**, each separate under "Sources → +": Scoreboard (6 designs, with "▲ 5"), Live field (top-down or stadium perspective, bases, outs and count), Strike zone (each pitch with type and speed), Live play-by-play (in Spanish when OBS is in Spanish), Line score (R-H-E), Game stats, Win probability, Standings and Today's results.
 - **Linked sources**: change the game in one source and every linked one follows.
+- **Replay dock** ("Baseball · Replays", in View → Docks): step forward or back play by play, replay any ball in play and return to live with one button; the field, strike zone, play-by-play and win probability go back to that moment. Runs, hits and strikeouts filters, automatic replay of runs and hotkeys.
 - **Updates itself** and shows what each version brings.
 
 ## Install

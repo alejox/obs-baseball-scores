@@ -18,6 +18,8 @@ constexpr qreal kW = 1000;
 const QColor kInk(12, 14, 20);
 const QColor kPanel(18, 20, 28, 235);
 const QColor kLiveRed(225, 29, 46);
+const QColor kReplayAmber(245, 165, 36);
+const QColor kReplayInk(27, 29, 36);
 
 QFont font(qreal px, int weight, qreal spacing = 0)
 {
@@ -90,20 +92,29 @@ void live_pill(QPainter &p, QPointF center, qreal h, const PanelView &v)
 {
 	p.setFont(font(h * 0.55, QFont::Bold, 0.5));
 	const qreal tw = QFontMetricsF(p.font()).horizontalAdvance(v.status);
-	const qreal dot = v.live ? h * 0.3 : 0;
-	const qreal gap = v.live ? dot * 0.8 : 0;
+	const bool dotted = v.live && !v.replay;
+	const qreal dot = dotted ? h * 0.3 : 0;
+	const qreal gap = dotted ? dot * 0.8 : 0;
 	const qreal w = tw + dot + gap + h * 0.9;
 	const QRectF pill(center.x() - w / 2, center.y() - h / 2, w, h);
-	p.fillPath(rounded(pill, h / 2), v.live ? kLiveRed : QColor(48, 52, 66));
+	p.fillPath(rounded(pill, h / 2), v.replay ? kReplayAmber : v.live ? kLiveRed : QColor(48, 52, 66));
 	const qreal x = pill.center().x() - (tw + dot + gap) / 2;
-	if (v.live) {
+	if (dotted) {
 		p.save();
 		p.setPen(Qt::NoPen);
 		p.setBrush(QColor(255, 255, 255, static_cast<int>(255 * v.blink)));
 		p.drawEllipse(QRectF(x, pill.center().y() - dot / 2, dot, dot));
 		p.restore();
 	}
-	text(p, QRectF(x + dot + gap, pill.top(), tw + 2, h), v.status, Qt::AlignVCenter | Qt::AlignLeft, Qt::white, false);
+	text(p, QRectF(x + dot + gap, pill.top(), tw + 2, h), v.status, Qt::AlignVCenter | Qt::AlignLeft,
+	     v.replay ? kReplayInk : Qt::white, false);
+}
+
+// The width of the pill `live_pill` draws at height `h`.
+qreal pill_width(QPainter &p, qreal h, const PanelView &v)
+{
+	p.setFont(font(h * 0.55, QFont::Bold, 0.5));
+	return QFontMetricsF(p.font()).horizontalAdvance(v.status) + h * 0.9;
 }
 
 // Crests, names and score across the top of a panel.
@@ -592,6 +603,8 @@ void paint_field(QPainter &p, const PanelView &v)
 	if (v.diamond.known)
 		draw_situation(p, QRectF(area.right() - 262, area.bottom() - 124, 248, 110), v);
 	stat_strip(p, QRectF(0, 612, kW, 70), v.strip);
+	if (v.replay)
+		live_pill(p, QPointF(kW / 2.0, 30), 34, v);
 }
 
 // --- the strike zone ---------------------------------------------------------
@@ -712,6 +725,8 @@ void paint_strike_zone(QPainter &p, const PanelView &v)
 		p.setFont(fit(v.at_bat_result, result.width() - 24, 17, QFont::Bold));
 		text(p, result.adjusted(12, 0, -12, 0), v.at_bat_result, Qt::AlignVCenter | Qt::AlignLeft, Qt::white, false);
 	}
+	if (v.replay)
+		live_pill(p, QPointF(24 + 440 / 2.0, 92), 26, v); // over the zone
 }
 
 // --- the other panels ---------------------------------------------------------
@@ -934,8 +949,9 @@ void paint_win_probability(QPainter &p, const PanelView &v)
 	p.restore();
 	if (!v.chance.empty()) {
 		const size_t n = v.chance.size();
+		const size_t span = std::max(n, v.chance_span);
 		auto point = [&](size_t i) {
-			const qreal x = plot.left() + plot.width() * (n > 1 ? qreal(i) / (n - 1) : 0);
+			const qreal x = plot.left() + plot.width() * (span > 1 ? qreal(i) / (span - 1) : 0);
 			return QPointF(x, plot.bottom() - plot.height() * std::clamp(v.chance[i], 0.0, 1.0));
 		};
 		// Fill above the middle in the home color, below it in the away one.
@@ -968,7 +984,7 @@ void paint_win_probability(QPainter &p, const PanelView &v)
 		for (int lead : v.lead)
 			most = std::max(most, std::abs(lead));
 		const size_t n = v.lead.size();
-		const qreal step = plot.width() / n;
+		const qreal step = plot.width() / std::max(n, v.chance_span);
 		for (size_t i = 0; i < n; ++i) {
 			const int lead = v.lead[i];
 			if (lead == 0)
@@ -978,6 +994,8 @@ void paint_win_probability(QPainter &p, const PanelView &v)
 				   lead > 0 ? home : away);
 		}
 	}
+	if (v.replay)
+		live_pill(p, QPointF(body.right() - 24 - pill_width(p, 22, v) / 2, 23), 22, v);
 }
 
 void paint_table(QPainter &p, const PanelView &v)

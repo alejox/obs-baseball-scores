@@ -44,6 +44,10 @@ TEST_CASE(parses_a_real_summary)
 	CHECK_EQ(pitches, 255);
 	CHECK(results >= 70);
 	CHECK(in_play > 40);
+	// The feed's sequenceNumber repeats; each play's key is its place in the game.
+	for (size_t i = 0; i < details->plays.size(); ++i)
+		CHECK_EQ(details->plays[i].sequence, static_cast<int>(i));
+	CHECK_EQ(details->win_probability_plays.size(), details->win_probability.size());
 	CHECK_EQ(details->plays.back().home_score, 1);
 	CHECK_EQ(details->plays.back().away_score, 4);
 }
