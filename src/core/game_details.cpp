@@ -157,7 +157,10 @@ std::optional<GameDetails> parse_summary(const std::string &body)
 	if (plays.is_array()) {
 		for (const json &entry : plays) {
 			Play play;
-			play.sequence = integer(entry, "sequenceNumber");
+			// The feed's "sequenceNumber" starts again with every plate appearance: the
+			// place in the game is what tells the plays apart.
+			play.sequence = static_cast<int>(details.plays.size()) + 1;
+			play.id = str(entry, "id");
 			play.text = str(entry, "text");
 			play.type = str(child(entry, "type"), "text");
 			play.at_bat = str(entry, "atBatId");
@@ -233,8 +236,10 @@ std::optional<GameDetails> parse_summary(const std::string &body)
 	if (chances.is_array()) {
 		for (const json &point : chances) {
 			const json &home = child(point, "homeWinPercentage");
-			if (home.is_number())
+			if (home.is_number()) {
 				details.win_probability.push_back(home.get<double>());
+				details.win_probability_plays.push_back(str(point, "playId"));
+			}
 		}
 	}
 	const json &info = child(root, "gameInfo");

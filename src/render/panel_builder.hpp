@@ -39,7 +39,9 @@ using ImageLookup = std::function<QImage(const std::string &url)>;
 void fill_teams(PanelView &view, const Match &match, const ImageLookup &images);
 
 // Bases, outs, count and who bats: from the scoreboard while live, else from the plays.
-void fill_diamond(PanelView &view, const Match &match, const GameDetails *details, const PanelLabels &labels);
+// `replay`: the game is cut at a replayed play, the plays alone tell where it stood.
+void fill_diamond(PanelView &view, const Match &match, const GameDetails *details, const PanelLabels &labels,
+		  bool replay = false);
 void fill_field(PanelView &view, const GameDetails &details, const PanelLabels &labels);
 void fill_strike_zone(PanelView &view, const GameDetails &details, const PanelLabels &labels);
 void fill_feed(PanelView &view, const GameDetails &details, size_t rows, const PanelLabels &labels);

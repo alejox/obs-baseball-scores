@@ -167,7 +167,8 @@ void fill_teams(PanelView &view, const Match &match, const ImageLookup &images)
 	}
 }
 
-void fill_diamond(PanelView &view, const Match &match, const GameDetails *details, const PanelLabels &labels)
+void fill_diamond(PanelView &view, const Match &match, const GameDetails *details, const PanelLabels &labels,
+		  bool replay)
 {
 	Diamond &d = view.diamond;
 	d = Diamond{};
@@ -196,6 +197,8 @@ void fill_diamond(PanelView &view, const Match &match, const GameDetails *detail
 			}
 		}
 	}
+	if (replay)
+		return; // the bases and the count as the replayed play left them
 	// The scoreboard is the freshest while the game is on.
 	if (match.in_progress() && match.situation) {
 		const Situation &s = *match.situation;

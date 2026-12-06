@@ -1,6 +1,7 @@
 #include "obs/panel_source.hpp"
 
 #include "core/league_catalog.hpp"
+#include "core/replay.hpp"
 #include "feed/details_feed.hpp"
 #include "feed/match_feed.hpp"
 #include "obs/match_picker.hpp"
@@ -38,6 +39,8 @@ constexpr double kBallSeconds = 1.8;
 constexpr const char *kRowsKey = "rows";
 constexpr const char *kWidthKey = "width";
 constexpr const char *kDefaultLeague = "mlb";
+// On replay, the pitches of the plate appearance come in one by one this far apart.
+constexpr double kPitchSeconds = 0.45;
 // The latest mark's ring pulses this often; the frame is repainted ~15 times a second.
 constexpr double kPulseSeconds = 1.6;
 constexpr double kAnimationStep = 1.0 / 15.0;
@@ -66,6 +69,13 @@ const PanelType kTypes[] = {
 bool uses_match(PanelContent c)
 {
 	return c != PanelContent::Table && c != PanelContent::Round;
+}
+
+// The panels that go back in time with the dock's replays.
+bool follows_replay(PanelContent c)
+{
+	return c == PanelContent::Field || c == PanelContent::StrikeZone || c == PanelContent::Feed ||
+	       c == PanelContent::WinProbability;
 }
 
 // Panels drawn from the scoreboard alone, with no game summary to download.
@@ -103,6 +113,11 @@ struct PanelSource {
 	int ball_sequence = -1;   // the latest ball in play it flew to
 	double ball_started = -1e9;
 	double ball_test_started = -1e9; // "test": replays the latest ball in play from this moment
+	ReplayCursor replay;             // the dock's, as last read
+	bool replay_restart = false;     // a button was pressed: the replay starts over
+	double replay_started = -1e9;    // when the replayed play started over
+	std::shared_ptr<const GameDetails> replay_details; // the game cut at the replayed play
+	uint64_t replay_details_data = 0, replay_details_revision = 0;
 	bool dirty = true;
 
 	std::atomic<uint32_t> width{960};
@@ -246,6 +261,19 @@ QString waiting_message(const PanelSource &self)
 	}
 }
 
+// The game as it stood at the replayed play. Caller holds update_mutex.
+const GameDetails &replayed_details(PanelSource &self)
+{
+	if (!self.replay_details || self.replay_details_data != self.data.revision ||
+	    self.replay_details_revision != self.replay.revision) {
+		self.replay_details =
+			std::make_shared<const GameDetails>(details_until(*self.data.details, self.replay.sequence));
+		self.replay_details_data = self.data.revision;
+		self.replay_details_revision = self.replay.revision;
+	}
+	return *self.replay_details;
+}
+
 // Caller holds update_mutex.
 render::PanelView build_view(PanelSource &self)
 {
@@ -312,14 +340,35 @@ render::PanelView build_view(PanelSource &self)
 	view.has_data = true;
 	render::fill_teams(view, *match, lookup);
 	view.status = status_text(*match);
-	view.live = match->in_progress();
+	// A replay from the dock: these panels show the game as it stood after that play.
+	const bool replay = follows_replay(self.content()) && self.data.details && self.replay.replaying(match->id) &&
+			    find_play(self.data.details->plays, self.replay.sequence) != nullptr;
+	if (self.replay_restart) {
+		self.replay_started = self.time;
+		self.replay_restart = false;
+	}
+	view.live = match->in_progress() && !replay;
 	view.blink = !view.live || std::fmod(self.time, 1.0) < 0.6 ? 1.0 : 0.25;
 	view.pulse = std::fmod(self.time, kPulseSeconds) / kPulseSeconds;
 	view.no_balls = l.no_balls;
 	// Advertising boards of the perspective stadium.
 	view.board_text = league_name(own_league).toUpper() + QStringLiteral("   ·   AC BASEBALL SCORES");
-	const GameDetails *details = self.data.details ? self.data.details.get() : nullptr;
-	render::fill_diamond(view, *match, details, l);
+	const GameDetails *details = !self.data.details ? nullptr : replay ? &replayed_details(self) : self.data.details.get();
+	render::fill_diamond(view, *match, details, l, replay);
+	if (replay) {
+		const Play *on = find_play(details->plays, self.replay.sequence);
+		// The score as it stood then.
+		if (match->started() && on) {
+			view.home.score = QString::number(on->home_score);
+			view.away.score = QString::number(on->away_score);
+		}
+		if (self.replay.badge) {
+			view.replay = true;
+			view.status = text("Replay.Badge");
+			if (on && on->inning > 0)
+				view.status += QStringLiteral(" · ") + inning_name(on->inning, on->top);
+		}
+	}
 
 	if (self.content() == PanelContent::Linescore) {
 		render::fill_linescore(view, *match, l);
@@ -332,7 +381,7 @@ render::PanelView build_view(PanelSource &self)
 		}
 		return view;
 	}
-	const GameDetails &d = *self.data.details;
+	const GameDetails &d = replay ? *details : *self.data.details;
 	switch (self.content()) {
 	case PanelContent::Field: {
 		render::fill_field(view, d, l);
@@ -348,12 +397,31 @@ render::PanelView build_view(PanelSource &self)
 			self.ball_started = self.ball_sequence < 0 ? -1e9 : self.time;
 			self.ball_sequence = newest;
 		}
+		if (replay) {
+			// The replayed plate appearance's ball flies again, at the dock's speed; a
+			// result without a ball in play (a strikeout, a walk) leaves the field still.
+			const Play *on = find_play(d.plays, self.replay.sequence);
+			const bool own_ball = on && newest >= 0 && find_play(d.plays, newest)->at_bat == on->at_bat;
+			const double seconds = kBallSeconds / self.replay.speed;
+			view.ball_progress =
+				own_ball ? std::clamp((self.time - self.replay_started) / seconds, 0.0, 1.0) : 1.0;
+			break;
+		}
 		const double started = std::max(self.ball_started, self.ball_test_started);
 		view.ball_progress = self.ball ? std::clamp((self.time - started) / kBallSeconds, 0.0, 1.0) : 1.0;
 		break;
 	}
 	case PanelContent::StrikeZone:
 		render::fill_strike_zone(view, d, l);
+		if (replay) {
+			// The pitches come in one by one, then the result.
+			const double step = kPitchSeconds / self.replay.speed;
+			const auto shown = static_cast<size_t>(std::max(0.0, (self.time - self.replay_started) / step) + 1);
+			if (shown < view.pitches.size()) {
+				view.pitches.resize(shown);
+				view.at_bat_result.clear();
+			}
+		}
 		if (view.zone_title.isEmpty()) {
 			view.has_data = false;
 			view.message = text("Panel.NoPitches");
@@ -472,6 +540,18 @@ void panel_tick(void *data, float seconds)
 		self->dirty = true;
 	}
 
+	// The dock's replays.
+	const ReplayCursor cursor = replay_channel().get();
+	if (cursor.revision != self->replay.revision || cursor.speed != self->replay.speed ||
+	    cursor.badge != self->replay.badge) {
+		if (cursor.revision != self->replay.revision)
+			self->replay_restart = true;
+		self->replay = cursor;
+		self->dirty = true;
+	}
+	const bool replaying = self->snapshot.match && follows_replay(self->content()) &&
+			       self->replay.replaying(self->snapshot.match->id);
+
 	if (ImageStore *store = image_store()) {
 		const uint64_t generation = store->generation();
 		if (generation != self->seen_images) {
@@ -480,10 +560,13 @@ void panel_tick(void *data, float seconds)
 		}
 	}
 
-	// The field and the blinking dots animate while the game is on, and during a test.
+	// The field and the blinking dots animate while the game is on, and during a test;
+	// a replay animates its ball and its pitches for a while.
 	const bool testing = self->time - self->ball_test_started < kBallSeconds + 0.2;
-	const bool animated = testing || (self->snapshot.match && self->snapshot.match->in_progress() &&
-					  uses_match(self->content()));
+	const bool replay_moving =
+		replaying && (self->replay_restart || self->time - self->replay_started < 20.0 / self->replay.speed);
+	const bool animated = testing || replay_moving ||
+			      (self->snapshot.match && self->snapshot.match->in_progress() && uses_match(self->content()));
 	if (animated && self->since_paint >= kAnimationStep)
 		self->dirty = true;
 

@@ -19,6 +19,7 @@ Plugin nativo para OBS Studio que muestra **un partido de béisbol en vivo**: el
   - **Béisbol · Probabilidad de victoria**: la gráfica de todo el partido; si la liga no la publica, la diferencia de carreras.
   - **Béisbol · Tabla de posiciones**: la liga del partido, con sus dos equipos resaltados.
   - **Béisbol · Resultados de la jornada**: los partidos del día en la liga.
+- **Dock de repeticiones** (**Ver → Paneles → Béisbol · Repeticiones**): vuelve a cualquier turno al bate y el Diamante en vivo repite la bola en juego, la Zona de strike muestra sus lanzamientos uno por uno, y el Relato y la Probabilidad de victoria vuelven a ese momento con su marcador, bases y outs. Botones primera, anterior, repetir, siguiente y «VIVO»; línea del partido con las carreras por entrada (clic para repetir); filtros Todas, Carreras, Hits y Ponches; velocidad; repetición automática de cada carrera (vuelve al vivo a los 12 s); marca «REPETICIÓN · ▲ 5» opcional; atajos de teclado en **Ajustes → Atajos**; y el botón para apoyar en Ko-fi.
 - **Fuentes conectadas**: con la casilla «Conectar con las demás fuentes de béisbol», al cambiar el partido en una fuente cambian todas.
 - **Se actualiza solo**: al abrir OBS revisa si hay versión nueva, muestra sus novedades y la instala al reiniciar.
 
